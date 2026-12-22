@@ -2,6 +2,10 @@
 
 Python 3.10+ · Node.js 20+ · n8n · No third-party runtime dependencies
 
+**Apify video examples** · [Lite perfume](examples/apify/lite.md) · [Fast sneaker](examples/apify/fast.md) · [Omni watch](examples/apify/omni.md)
+
+Each guide opens with an existing MP4. Viewing it requires no account and starts no Actor. The sample videos are demonstration assets, separate from the SDK code license.
+
 **Try it offline** with `python -B test_sdk.py` and `node test_sdk.mjs`. Both suites use synthetic bytes and mocked HTTP. They make no API calls and need no credentials.
 
 Use the [fixed perfume example](#first-request--fixed-perfume-sample) for an API.market integration or [download a sample with Apify](#apify--fixed-sneaker-sample). For automated pipelines, [import a workflow](#n8n-workflows).
