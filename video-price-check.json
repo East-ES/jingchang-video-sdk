@@ -1,0 +1,239 @@
+{
+  "name": "Check Apify video API prices and flag over-budget jobs before generation",
+  "nodes": [
+    {
+      "name": "Start price check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "ffcd2d04-8eac-518f-837d-9292603f2352",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Set per-video limits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Edit the public Actor IDs and USD thresholds for your own pipeline.\n// Only Actors with one one-time completed-video event are supported.\nconst checks = [\n  {id:'Bk3rA33k4uwAtyNjX', label:'Lite', limit:0.30},\n  {id:'bJHxyR9WybdmwM5Jc', label:'Splash', limit:0.90},\n  {id:'bGrxfU4HguvNLs2ml', label:'Macro', limit:0.80}\n];\nreturn checks.map(c => {\n  if (!/^[a-zA-Z0-9]{17}$/.test(c.id) || !Number.isFinite(c.limit) || c.limit < 0) throw Error('Check Actor ID and USD limit');\n  return {json:c};\n});"
+      },
+      "id": "27025b46-31f8-5691-85e7-d9c15fa0d3d8",
+      "position": [
+        210,
+        0
+      ]
+    },
+    {
+      "name": "Read Apify pricing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actors/{{ $json.id }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "d6c4cfc6-fc05-5787-aee2-81e8cae61ac8",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "name": "Validate active rate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const checks = $('Set per-video limits').all();\nconst rows = $input.all();\nif (checks.length !== rows.length) throw Error('Incomplete API response. Hold all jobs.');\nreturn rows.map((item,i) => {\n  const c = checks[i].json;\n  const a = item.json.data;\n  const rates = Array.isArray(a?.pricingInfos) ? a.pricingInfos : [];\n  const now = Date.now();\n  const rate = rates.filter(r => Date.parse(r.startedAt) <= now && (!r.endedAt || Date.parse(r.endedAt)>now))\n    .sort((a,b) => Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];\n  const events = rate?.pricingPerEvent?.actorChargeEvents || {};\n  const event = events['completed-video'];\n  const price = event?.eventPriceUsd;\n  let reason = 'within_limit';\n  if (!a || a.id !== c.id || a.isPublic !== true || a.isDeprecated || !a.taggedBuilds?.latest?.buildId) reason = 'unavailable';\n  else if (rate?.pricingModel !== 'PAY_PER_EVENT' || Object.keys(events).length !== 1 || event?.isOneTimeEvent !== true || !Number.isFinite(price) || price < 0) reason = 'review_pricing';\n  else if (price > c.limit) reason = 'over_limit';\n  return {json:{...c, priceUsd: Number.isFinite(price)?price:null, reason, checkedAt:new Date(now).toISOString()},pairedItem:{item:i}};\n});"
+      },
+      "id": "63fe0ee5-d1ba-57b9-a7a0-adbe58474455",
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "name": "Within limit",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f955d721-ce8b-5540-8289-c18f6e53dd70",
+              "leftValue": "={{ $json.reason }}",
+              "rightValue": "within_limit",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "105fc789-96ae-5d8d-9219-e365d26f794e",
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "name": "Prepare allowed rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}) => ({json:{...json, decision:'eligible', maxTotalChargeUsd:json.limit}}));"
+      },
+      "id": "ebecbbf9-8121-5e85-ab9b-84806ad35f65",
+      "position": [
+        1170,
+        -100
+      ]
+    },
+    {
+      "name": "Flag blocked rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}) => ({json:{...json, decision:'hold', alert:json.label+' / '+json.reason+' / USD '+(json.priceUsd ?? 'unknown')+' vs cap '+json.limit}}));"
+      },
+      "id": "c7157a30-eb14-5e81-8dab-fffa4a749760",
+      "position": [
+        1170,
+        110
+      ]
+    },
+    {
+      "name": "How to use",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Check Apify video prices before ordering\n\nFor developers who want to stop a video pipeline when published prices change. Run manually. No credentials, paid generation or external storage are needed.\n\n1. Set a USD ceiling per video in **Set per-video limits**.\n2. Execute the workflow to read three public Jingchang Actor records.\n3. Inspect the eligible and hold branches. Set a lower limit to test a block.\n\nJingchang Studio maintains these example Actors. Replace the IDs with other public Actors using the same event model.",
+        "width": 720,
+        "height": 360,
+        "color": 4
+      },
+      "id": "af360060-a523-5e36-b384-e4caba2fb717",
+      "position": [
+        -100,
+        -420
+      ]
+    },
+    {
+      "name": "Fail closed",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Review the billing event\n\nOnly one active, one-time completed-video event is supported. Missing data, an unsupported rate or a price above the limit never goes to the eligible branch. A network error stops execution. Review the actual price again before any purchase.",
+        "width": 660,
+        "height": 255,
+        "color": 7
+      },
+      "id": "77060e66-bdd2-5e29-9676-744cb7396210",
+      "position": [
+        660,
+        -395
+      ]
+    },
+    {
+      "name": "Next steps",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Connect your own downstream steps\n\nSend hold rows to your alert channel. Use eligible rows as a pricing check only. This workflow never submits a video, reserves funds or checks your account balance. A paid Actor run is a separate action and may require a subscription.",
+        "width": 670,
+        "height": 225,
+        "color": 7
+      },
+      "id": "d18ed751-2a6f-5e23-83e7-95ed33f9c33c",
+      "position": [
+        670,
+        330
+      ]
+    }
+  ],
+  "connections": {
+    "Start price check": {
+      "main": [
+        [
+          {
+            "node": "Set per-video limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set per-video limits": {
+      "main": [
+        [
+          {
+            "node": "Read Apify pricing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Apify pricing": {
+      "main": [
+        [
+          {
+            "node": "Validate active rate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate active rate": {
+      "main": [
+        [
+          {
+            "node": "Within limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within limit": {
+      "main": [
+        [
+          {
+            "node": "Prepare allowed rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag blocked rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -10,6 +10,17 @@ Integrate text-to-video, image animation and product ads from a server or n8n wo
 
 [Download this repository](https://github.com/East-ES/jingchang-video-sdk/archive/refs/heads/main.zip) · [Python](jingchang.py) · [Node.js](jingchang.mjs) · [Hosted API guide](https://navitoai.com/examples/product-video-api/sdk/)
 
+## Check prices without a key
+
+[Download the n8n price check](video-price-check.json) and import it from file. Execute manually to read the public pricing records for Lite, Fast and Omni. No prompt or payment credential is required. Prices above your per-video limit go to **Flag blocked rows**. The workflow stops if the API is unreachable. It never starts an Actor or reserves funds.
+
+### Test your download pipeline
+
+- [Veo 3.1 Fast delivery example](https://apify.com/jingchangvideo/jingchang-fast-product-spot/examples/test-veo-3-1-fast-mp4-delivery-with-a-sneaker-splash-ad) uses a fixed sneaker clip.
+- [Gemini Omni integrity example](https://apify.com/jingchangvideo/jingchang-omni-product-spot/examples/verify-a-gemini-omni-watch-video-with-sha-256) shows how to check a watch clip against the SHA-256 in OUTPUT. [Agent-readable instructions](https://apify.com/jingchangvideo/jingchang-omni-product-spot/examples/verify-a-gemini-omni-watch-video-with-sha-256.md).
+
+Leave the tasks in sample mode to avoid a new video order. Apify platform terms apply.
+
 ## Choose an endpoint
 
 Prices in USD per new successful video. Use the same platform, model and account throughout an order. Marketplace plan requirements apply. Capacity is limited, with up to four new requests per buyer in a rolling 24-hour window subject to availability.
