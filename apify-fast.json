@@ -1,0 +1,309 @@
+{
+  "name": "Create a splash video ad with Veo 3.1 Fast via Apify and download the MP4",
+  "nodes": [
+    {
+      "id": "29c71ac1-62aa-5e43-83f4-e77686db7443",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "e4e19ccc-4c18-5a5c-84ac-4581a16966f9",
+      "name": "Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Paste a stable order UUID before submitting. Keep the body and UUID on retries.\nconst paid = false;\nconst body = {\n  \"mode\": \"sample\",\n  \"brief\": \"A red running shoe\",\n  \"idempotency_key\": \"\",\n  \"headline\": \"MOVE YOUR WAY\"\n};\nif (![\"generate\", \"sample\"].includes(body.mode)) throw Error('Unsupported mode');\nif (body.mode !== 'sample' && paid !== true) throw Error('Paid generation is off');\nif (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.idempotency_key)) throw Error('Enter a UUID in Order');\nreturn [{json: body}];"
+      },
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "id": "3036a80b-a414-55be-bb55-d68d744fbcf6",
+      "name": "Submit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://api.apify.com/v2/actors/bJHxyR9WybdmwM5Jc/runs?maxTotalChargeUsd=0.99",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "id": "e2612320-a885-5849-bad2-6d64f3be9626",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds",
+        "resume": "timeInterval"
+      },
+      "position": [
+        600,
+        0
+      ],
+      "webhookId": "ed4001bd-b08c-5878-8a19-61aaef5fbfb2"
+    },
+    {
+      "id": "83d7dc12-9134-5eb9-9bb9-b9f125ed55c3",
+      "name": "Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Submit').first().json.data.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "id": "701f7182-97ef-539c-b9a2-d2aa990e1850",
+      "name": "Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const row = $json.data;\nconst done = row.status === 'SUCCEEDED';\nif (!done && (!['processing','READY','RUNNING'].includes(row.status) || $runIndex >= 59)) throw Error('Stopped: '+row.status+'. Inspect Submit ID before retrying.');\nreturn [{json:{...row,done}}];"
+      },
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "id": "15d1a8f6-a070-517f-9d20-6bcef9b1c1d8",
+      "name": "Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "416a59d1-ce42-5ece-bf34-3a2e11a6cf39",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "id": "32fce4fa-ac85-53ae-a297-b14987b91de0",
+      "name": "Download",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.defaultKeyValueStoreId }}/records/video.mp4",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "position": [
+        1400,
+        0
+      ]
+    },
+    {
+      "id": "a09d7ceb-9d47-5751-8684-abfdbe537aa3",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Create a splash video ad with Veo 3.1 Fast\n**Apify** · Start with the fixed sample. The sample ignores custom text. Platform terms apply.\n\n1. Set HTTP Header Auth on Submit, Status and Download. Use `Authorization = Bearer <APIFY_TOKEN>`.\n2. In Order enter one stable UUID. Keep the same request on retries.\n3. For a new paid video set `paid = true` and mode to `generate`. Each new success costs USD 0.99. Leave this manual until tested.\n\nThe last node returns the MP4 as `binary.video`.",
+        "width": 720,
+        "height": 360,
+        "color": 4
+      },
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "name": "Polling",
+      "position": [
+        540,
+        220
+      ],
+      "id": "6ff76598-2406-5e38-af89-7c3dc598f7bd",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Wait for delivery\nCheck every 15 seconds. The loop stops on an error or after 60 checks. Save the reference from Submit to resume a pending job without creating a new order.",
+        "width": 760,
+        "height": 220,
+        "color": 7
+      }
+    },
+    {
+      "name": "Storage",
+      "position": [
+        1330,
+        220
+      ],
+      "id": "5a5408d4-64aa-54af-a18f-b9a3a3c153fb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Save the video\nAttach your storage node after Download. Use the binary property **video**. Keep private prompts and customer assets out of shared logs.",
+        "width": 410,
+        "height": 220,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order": {
+      "main": [
+        [
+          {
+            "node": "Submit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready": {
+      "main": [
+        [
+          {
+            "node": "Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

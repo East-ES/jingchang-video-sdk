@@ -1,0 +1,309 @@
+{
+  "name": "Create a macro product ad with Gemini Omni via API.market and download the MP4",
+  "nodes": [
+    {
+      "id": "48e5ab1d-28ac-5a0d-9854-ed4c47514ba4",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "c5a00365-2c3b-515d-9521-68237e373c12",
+      "name": "Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Paste a stable order UUID before submitting. Keep the body and UUID on retries.\nconst paid = false;\nconst body = {\n  \"mode\": \"sample\",\n  \"brief\": \"A brushed titanium wristwatch\",\n  \"idempotency_key\": \"\",\n  \"headline\": \"TIME IN DETAIL\"\n};\nif (![\"generate\", \"sample\"].includes(body.mode)) throw Error('Unsupported mode');\nif (body.mode !== 'sample' && paid !== true) throw Error('Paid generation is off');\nif (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.idempotency_key)) throw Error('Enter a UUID in Order');\nreturn [{json: body}];"
+      },
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "id": "1e248627-ee28-5d30-8bc9-3b6560c43e98",
+      "name": "Submit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://prod.api.market/api/v1/jingchang/omni-product-spot/lite-api/market/v1/omni/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "id": "00d9a887-e641-5ec2-8dd8-c734179beb4d",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds",
+        "resume": "timeInterval"
+      },
+      "position": [
+        600,
+        0
+      ],
+      "webhookId": "187b1071-d829-5159-8b39-5c1f7fd86f82"
+    },
+    {
+      "id": "f8faa8cc-563a-5dd6-a68e-7d3b7ba3fd91",
+      "name": "Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://prod.api.market/api/v1/jingchang/omni-product-spot/lite-api/market/v1/omni/jobs/{{ $('Submit').first().json.job_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "id": "9463f765-d885-507e-aeba-64688462def1",
+      "name": "Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const row = $json;\nconst done = row.status === 'ready';\nif (!done && (!['processing','READY','RUNNING'].includes(row.status) || $runIndex >= 59)) throw Error('Stopped: '+row.status+'. Inspect Submit ID before retrying.');\nreturn [{json:{...row,done}}];"
+      },
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "id": "fc0f740f-6732-5c85-923c-06ea7d24dab6",
+      "name": "Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "24c42980-c408-5ef4-81ff-298539178a5b",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "id": "c5f0787e-83bd-56ac-b18b-2164f56c5b37",
+      "name": "Download",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://prod.api.market/api/v1/jingchang/omni-product-spot/lite-api/market/v1/omni/jobs/{{ $('Submit').first().json.job_id }}/download",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "position": [
+        1400,
+        0
+      ]
+    },
+    {
+      "id": "72969f44-d6e0-542c-bd2a-253cff9efc21",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Create a macro product ad with Gemini Omni\n**API.market** · Wait for marketplace approval. Start with the fixed sample. The sample ignores custom text. Platform terms apply.\n\n1. Set HTTP Header Auth on Submit, Status and Download. Use `x-api-market-key = <API_MARKET_KEY>`.\n2. In Order enter one stable UUID. Keep the same request on retries.\n3. For a new paid video set `paid = true` and mode to `generate`. Each new success costs USD 0.79. Leave this manual until tested.\n\nThe last node returns the MP4 as `binary.video`.",
+        "width": 720,
+        "height": 360,
+        "color": 4
+      },
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "name": "Polling",
+      "position": [
+        540,
+        220
+      ],
+      "id": "4b38ddee-84c1-516b-8dda-c77341640f1e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Wait for delivery\nCheck every 15 seconds. The loop stops on an error or after 60 checks. Save the reference from Submit to resume a pending job without creating a new order.",
+        "width": 760,
+        "height": 220,
+        "color": 7
+      }
+    },
+    {
+      "name": "Storage",
+      "position": [
+        1330,
+        220
+      ],
+      "id": "8d0bca5d-ea33-5197-b8b6-f41570a87ed0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Save the video\nAttach your storage node after Download. Use the binary property **video**. Keep private prompts and customer assets out of shared logs.",
+        "width": 410,
+        "height": 220,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order": {
+      "main": [
+        [
+          {
+            "node": "Submit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready": {
+      "main": [
+        [
+          {
+            "node": "Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

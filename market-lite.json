@@ -1,0 +1,309 @@
+{
+  "name": "Animate a product brief with Veo 3.1 Lite via API.market and download the MP4",
+  "nodes": [
+    {
+      "id": "18a99795-10d1-5385-95b3-8242b56be256",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "d0151fd2-8cf4-5ace-844b-93b8ced2e3cc",
+      "name": "Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Paste a stable order UUID before submitting. Keep the body and UUID on retries.\nconst paid = false;\nconst body = {\n  \"mode\": \"perfume_sample\",\n  \"brief\": \"Amber perfume bottle in the rain\",\n  \"idempotency_key\": \"\"\n};\nif (![\"generate\", \"image_to_video\", \"first_last_frame\", \"extend\", \"perfume_sample\"].includes(body.mode)) throw Error('Unsupported mode');\nif (body.mode !== 'perfume_sample' && paid !== true) throw Error('Paid generation is off');\nif (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.idempotency_key)) throw Error('Enter a UUID in Order');\nreturn [{json: body}];"
+      },
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "id": "de916883-13a8-56a1-8a28-5fbb5b735cf6",
+      "name": "Submit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://prod.api.market/api/v1/jingchang/product-video/lite-api/market/v1/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "id": "fae641d0-6329-5b3c-91f9-7d826a7db598",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds",
+        "resume": "timeInterval"
+      },
+      "position": [
+        600,
+        0
+      ],
+      "webhookId": "741facfc-d4eb-5f42-9016-baf56052b7fc"
+    },
+    {
+      "id": "ec21cb98-8186-51f4-8c94-df2c2f15fa89",
+      "name": "Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://prod.api.market/api/v1/jingchang/product-video/lite-api/market/v1/jobs/{{ $('Submit').first().json.job_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "id": "d6a59765-a0b9-5c6b-805a-e1e95cc0f1bb",
+      "name": "Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const row = $json;\nconst done = row.status === 'ready';\nif (!done && (!['processing','READY','RUNNING'].includes(row.status) || $runIndex >= 59)) throw Error('Stopped: '+row.status+'. Inspect Submit ID before retrying.');\nreturn [{json:{...row,done}}];"
+      },
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "id": "f04723be-c793-5eda-82e0-412de9092d8f",
+      "name": "Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9683fca5-3285-565e-83d8-94d79bfbb85e",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "id": "fc5a7681-95a2-5406-9205-a6e23b336685",
+      "name": "Download",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "=https://prod.api.market/api/v1/jingchang/product-video/lite-api/market/v1/jobs/{{ $('Submit').first().json.job_id }}/download",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "position": [
+        1400,
+        0
+      ]
+    },
+    {
+      "id": "460060dd-e5bb-56a7-b84e-96101c2edd18",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Animate a product brief with Veo 3.1 Lite\n**API.market** · Start with the fixed sample. The sample ignores custom text. Platform terms apply.\n\n1. Set HTTP Header Auth on Submit, Status and Download. Use `x-api-market-key = <API_MARKET_KEY>`.\n2. In Order enter one stable UUID. Keep the same request on retries.\n3. For a new paid video set `paid = true` and mode to `generate`. Each new success costs USD 0.19. Leave this manual until tested.\n\nThe last node returns the MP4 as `binary.video`.",
+        "width": 720,
+        "height": 360,
+        "color": 4
+      },
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "name": "Polling",
+      "position": [
+        540,
+        220
+      ],
+      "id": "3c508a20-5b25-5fa3-8adf-8cb4d23c9e20",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Wait for delivery\nCheck every 15 seconds. The loop stops on an error or after 60 checks. Save the reference from Submit to resume a pending job without creating a new order.",
+        "width": 760,
+        "height": 220,
+        "color": 7
+      }
+    },
+    {
+      "name": "Storage",
+      "position": [
+        1330,
+        220
+      ],
+      "id": "498d3cef-ecbe-513d-ab87-f4458f8e37ba",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Save the video\nAttach your storage node after Download. Use the binary property **video**. Keep private prompts and customer assets out of shared logs.",
+        "width": 410,
+        "height": 220,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order": {
+      "main": [
+        [
+          {
+            "node": "Submit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready": {
+      "main": [
+        [
+          {
+            "node": "Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
